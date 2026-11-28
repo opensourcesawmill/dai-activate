@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>DAI Activation — Vendor Tool</title>
 <!--
-  Vendor activation tool for the DAI suite (Automation / Advanced / Asset Intelligence).
+  Vendor activation tool for the DAI suite (Automation / Advanced / Asset / Appearance).
   Paste a customer's activation request, set the entitlement, enter the application's
   secret signing password, and it produces an Ed25519-signed activation key to send back.
   The app verifies with the matching public key (no secret in the app). Runs entirely in
@@ -39,7 +39,7 @@
 <div class="wrap">
   <h1>DAI Activation — Vendor Tool</h1>
   <div class="sub">Paste the customer's request, set the entitlement, enter the application's secret key, and send back the activation key. Runs entirely in your browser.</div>
-  <div class="sub">Version: emk5 · 2026-06-03 09:55 PT</div>
+  <div class="sub">Automation, Advanced, Asset, and Appearance Intelligence</div>
 
   <div class="card">
     <h2>1 · Paste the customer's request</h2>
@@ -58,6 +58,7 @@
           <option value="DAI">Automation Intelligence (DAI)</option>
           <option value="DAdI">Advanced Intelligence (DAdI)</option>
           <option value="DAsI">Asset Intelligence (DAsI)</option>
+          <option value="DApI">Appearance Intelligence (DApI)</option>
         </select>
       </div>
       <div id="camsField">
@@ -76,6 +77,10 @@
     <label>Secret key for the selected application. Never stored or sent.</label>
     <div id="keyHint" class="muted" style="margin:0 0 6px;"></div>
     <input id="key" type="text" placeholder="paste the application's secret key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+    <div id="appearanceGrantField" style="display:none">
+      <label>Legacy file recovery only (optional encrypted grant)</label>
+      <textarea id="appearanceGrant" autocomplete="off" spellcheck="false"></textarea>
+    </div>
     <button onclick="generate()">Generate activation key</button>
     <div id="genOut"></div>
     <div style="text-align:center;"><div id="qrout" style="display:none;"></div></div>
@@ -83,7 +88,7 @@
 
   <div class="card">
     <h2>4 · Deliver activation</h2>
-    <div id="deliveryStatus" class="muted">After generating a code, copy it, download the activation JSON, or open an email draft.</div>
+    <div id="deliveryStatus" class="muted">Copy the generated code into the customer’s app, download the activation JSON, or open an email draft.</div>
     <button id="downloadFileBtn" class="secondary" onclick="downloadActivationFile()" disabled>Download activation JSON</button>
     <button id="emailCodeBtn" class="secondary" onclick="emailActivationCode()" disabled>Email activation code</button>
     <div id="deliveryOut"></div>
@@ -113,6 +118,15 @@ async function ed25519Sign(passwordStr, msgStr){
   return nacl.sign.detached(strToBytes(msgStr), kp.secretKey);
 }
 
+// A stable model key across machines, distinct from the signing password
+// and the Automation model key. Only the machine-wrapped result is issued.
+async function deriveAppearanceModelKey(signingPassword){
+  const key = await crypto.subtle.importKey('raw', strToBytes(signingPassword),
+    {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  const bytes = await crypto.subtle.sign('HMAC', key, strToBytes('DaemonAI/Appearance/model/v1'));
+  return 'appearance-v1:' + bytesToB64url(new Uint8Array(bytes));
+}
+
 async function encryptModelKey(publicKeyB64, modelKeyStr){
   const publicKey = await crypto.subtle.importKey(
     'spki',
@@ -129,7 +143,12 @@ async function encryptModelKey(publicKeyB64, modelKeyStr){
   return bytesToB64url(new Uint8Array(encrypted));
 }
 
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+}
+
 function parseRequest(){
+  delete window._req;
   try{
     const raw = document.getElementById('reqInput').value;
     const marker = 'DAI-REQ-v2.';
@@ -138,19 +157,20 @@ function parseRequest(){
     const req = b64urlToJson(raw.slice(idx + marker.length).trim());
     if(req.v !== 2) throw new Error('Request is from an old licensing version.');
     if(!req.hw || req.hw.hwv !== 3) throw new Error('Request is missing the v3 hardware binding.');
-    if(!req.ek) throw new Error('Request is missing the encryption key. Generate a fresh activation request from the customer app.');
+    if(req.app !== 'DApI' && !req.ek) throw new Error('Request is missing the encryption key. Generate a fresh activation request from the customer app.');
     if(req.app) document.getElementById('app').value = req.app;
     let extraPills = '';
-    if(req.inst !== undefined) extraPills += '<span class="pill">instance: '+req.inst+'</span>';
-    if(req.mid) extraPills += '<span class="pill">model: '+req.mid+' v'+(req.ver||'?')+'</span>';
+    if(req.inst !== undefined) extraPills += '<span class="pill">instance: '+escapeHTML(req.inst)+'</span>';
+    if(req.mid) extraPills += '<span class="pill">model: '+escapeHTML(req.mid)+' v'+escapeHTML(req.ver||'?')+'</span>';
     setHTML('reqInfo',
-      '<div style="margin-top:8px;"><span class="pill">app: '+(req.app||'pick below')+'</span>'+
-      '<span class="pill">nonce: '+(req.nonce||'?')+'</span>'+
+      '<div style="margin-top:8px;"><span class="pill">app: '+escapeHTML(req.app||'pick below')+'</span>'+
+      '<span class="pill">nonce: '+escapeHTML(req.nonce||'?')+'</span>'+
       '<span class="pill">hardware: v'+req.hw.hwv+'</span>'+
-      '<span class="pill">encrypted key: '+(req.ealg||'RSA-OAEP-SHA256')+'</span>'+extraPills+'</div>'+
-      '<label>Hardware binding</label><div class="out">'+JSON.stringify(req.hw)+'</div>');
+      '<span class="pill">'+(req.app === 'DApI' ? (req.ek ? 'Runtime and model access' : 'Runtime only; use a fresh request for model access') : 'encrypted key: '+escapeHTML(req.ealg||'RSA-OAEP-SHA256'))+'</span>'+extraPills+'</div>'+
+      '<label>Hardware binding</label><div class="out">'+escapeHTML(JSON.stringify(req.hw))+'</div>');
     window._req = req;
-  }catch(e){ setHTML('reqInfo','<div class="err" style="margin-top:8px;">'+e.message+'</div>'); }
+    onAppChange();
+  }catch(e){ setHTML('reqInfo','<div class="err" style="margin-top:8px;">'+escapeHTML(e.message)+'</div>'); }
 }
 
 async function generate(){
@@ -175,7 +195,20 @@ async function generate(){
     ['inst','mid','ver'].forEach(function(k){ if(window._req[k]!==undefined && window._req[k]!==null) payload[k]=window._req[k]; });
     // The model key is encrypted to this customer's machine key before it is signed.
     // The activation code no longer contains a readable mk value.
-    payload.emk = await encryptModelKey(window._req.ek, modelKeyStr);
+    // Appearance is an app entitlement; never deliver its signing password as a model key.
+    if(app !== 'DApI') payload.emk = await encryptModelKey(window._req.ek, modelKeyStr);
+    if(app === 'DApI'){
+      if(window._req.app !== 'DApI') throw new Error('Read a request from Appearance Intelligence.');
+      if(window._req.ek){
+        payload.emk = await encryptModelKey(window._req.ek, await deriveAppearanceModelKey(keyStr));
+      }
+      const grant = document.getElementById('appearanceGrant').value.trim();
+      if(grant){
+        if(window._req.app !== 'DApI' || !window._req.ek || !/^[A-Za-z0-9_-]{342,683}$/.test(grant))
+          throw new Error('Use an encrypted grant issued for this Appearance activation request.');
+        payload.eak = grant;
+      }
+    }
     const payloadB64 = jsonToB64url(payload);
     const sig = await ed25519Sign(keyStr, payloadB64);
     const code = 'DAI-ACT-v2.'+payloadB64+'.'+bytesToB64url(sig);
@@ -193,7 +226,7 @@ async function generate(){
       qel.style.display='inline-block'; qel.innerHTML='';
       new QRCode(qel, { text: code, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
     }catch(_){ document.getElementById('qrout').style.display='none'; }
-  }catch(e){ setHTML('genOut','<div class="err" style="margin-top:10px;">'+e.message+'</div>'); document.getElementById('qrout').style.display='none'; }
+  }catch(e){ setHTML('genOut','<div class="err" style="margin-top:10px;">'+escapeHTML(e.message)+'</div>'); document.getElementById('qrout').style.display='none'; }
 }
 
 function copyCode(btn){
@@ -212,7 +245,9 @@ function copyCode(btn){
 function onAppChange(){
   const app = document.getElementById('app').value;
   document.getElementById('camsField').style.display = (app === 'DAI') ? '' : 'none';
-  const names = { DAI: 'Automation Intelligence', DAdI: 'Advanced Intelligence', DAsI: 'Asset Intelligence' };
+  const grant = document.getElementById('appearanceGrantField');
+  if(grant) grant.style.display = (app === 'DApI') ? '' : 'none';
+  const names = { DAI: 'Automation Intelligence', DAdI: 'Advanced Intelligence', DAsI: 'Asset Intelligence', DApI: 'Appearance Intelligence' };
   const hint = document.getElementById('keyHint');
   if(hint) hint.textContent = 'Use the ' + (names[app] || app) + ' key.';
 }
