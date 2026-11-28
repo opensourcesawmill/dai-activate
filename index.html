@@ -274,7 +274,7 @@ function saveToCloud(){
     const {data} = activationRecord();
     const entry = data.activations[0];
     const record = {app: data.app, fp: data.fingerprint, name: entry.name, code: entry.code};
-    const cloud = "https://script.google.com/macros/s/AKfycbwCw_kXz6yPJje-2H7QVPYPyvL0lc7NARCQEUv2nBcjOyp2bMUHQtVLwJ1-URbcY9uC/exec" + '?action=staff#' + encodeURIComponent(JSON.stringify(record));
+    const cloud = "https://script.google.com/a/macros/daemonautomation.com/s/AKfycbwCw_kXz6yPJje-2H7QVPYPyvL0lc7NARCQEUv2nBcjOyp2bMUHQtVLwJ1-URbcY9uC/exec" + '?action=staff#' + encodeURIComponent(JSON.stringify(record));
     const link = document.createElement('a');
     link.href = cloud;
     link.target = '_blank';
