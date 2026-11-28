@@ -274,12 +274,19 @@ function saveToCloud(){
     const {data} = activationRecord();
     const entry = data.activations[0];
     const record = {app: data.app, fp: data.fingerprint, name: entry.name, code: entry.code};
-    const cloud = "https://script.google.com/a/macros/daemonautomation.com/s/AKfycbwCw_kXz6yPJje-2H7QVPYPyvL0lc7NARCQEUv2nBcjOyp2bMUHQtVLwJ1-URbcY9uC/exec" + '?action=staff#' + encodeURIComponent(JSON.stringify(record));
-    const link = document.createElement('a');
-    link.href = cloud;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.click();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = "https://script.google.com/macros/s/AKfycbwCw_kXz6yPJje-2H7QVPYPyvL0lc7NARCQEUv2nBcjOyp2bMUHQtVLwJ1-URbcY9uC/exec";
+    form.target = '_blank';
+    for (const [name, value] of Object.entries({action: 'save', ...record})) {
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = name;
+      field.value = value;
+      form.appendChild(field);
+    }
+    document.body.appendChild(form);
+    try { form.submit(); } finally { form.remove(); }
   } catch(e) { document.getElementById('deliveryStatus').textContent = e.message; }
 }
 
