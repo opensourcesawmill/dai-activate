@@ -164,7 +164,7 @@ function parseRequest(){
     const req = b64urlToJson(raw.slice(idx + marker.length).trim());
     if(req.v !== 2) throw new Error('Request is from an old licensing version.');
     if(!req.hw || req.hw.hwv !== 3) throw new Error('Request is missing the v3 hardware binding.');
-    if(req.app !== 'DApI' && !req.ek) throw new Error('Request is missing the encryption key. Generate a fresh activation request from the customer app.');
+    if(!req.ek) throw new Error('Request is missing the encryption key. Generate a fresh activation request from the customer app.');
     if(req.app) document.getElementById('app').value = req.app;
     let extraPills = '';
     if(req.inst !== undefined) extraPills += '<span class="pill">instance: '+escapeHTML(req.inst)+'</span>';
@@ -173,7 +173,7 @@ function parseRequest(){
       '<div style="margin-top:8px;"><span class="pill">app: '+escapeHTML(req.app||'pick below')+'</span>'+
       '<span class="pill">nonce: '+escapeHTML(req.nonce||'?')+'</span>'+
       '<span class="pill">hardware: v'+req.hw.hwv+'</span>'+
-      '<span class="pill">'+(req.app === 'DApI' ? (req.ek ? 'Runtime and model access' : 'Runtime only; use a fresh request for model access') : 'encrypted key: '+escapeHTML(req.ealg||'RSA-OAEP-SHA256'))+'</span>'+extraPills+'</div>'+
+      '<span class="pill">'+(req.app === 'DApI' ? 'Runtime and model access' : 'encrypted key: '+escapeHTML(req.ealg||'RSA-OAEP-SHA256'))+'</span>'+extraPills+'</div>'+
       '<label>Hardware binding</label><div class="out">'+escapeHTML(JSON.stringify(req.hw))+'</div>');
     window._req = req;
     onAppChange();
@@ -207,9 +207,7 @@ async function generate(){
     if(app !== 'DApI') payload.emk = await encryptModelKey(window._req.ek, modelKeyStr);
     if(app === 'DApI'){
       if(window._req.app !== 'DApI') throw new Error('Read a request from Appearance Intelligence.');
-      if(window._req.ek){
-        payload.emk = await encryptModelKey(window._req.ek, await deriveAppearanceModelKey(keyStr));
-      }
+      payload.emk = await encryptModelKey(window._req.ek, await deriveAppearanceModelKey(keyStr));
       const grant = document.getElementById('appearanceGrant').value.trim();
       if(grant){
         if(window._req.app !== 'DApI' || !window._req.ek || !/^[A-Za-z0-9_-]{342,683}$/.test(grant))
