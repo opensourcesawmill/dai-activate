@@ -88,6 +88,7 @@
 
   <div class="card">
     <h2>4 · Deliver activation</h2>
+    <button id="staffSaveBtn" type="button" class="secondary" onclick="saveToCloud()" disabled>Save to Cloud</button>
     <div id="deliveryStatus" class="muted">Copy the generated code into the customer’s app, download the activation JSON, or open an email draft.</div>
     <button id="downloadFileBtn" class="secondary" onclick="downloadActivationFile()" disabled>Download activation JSON</button>
     <button id="emailCodeBtn" class="secondary" onclick="emailActivationCode()" disabled>Email activation code</button>
@@ -147,7 +148,13 @@ function escapeHTML(value){
   return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 }
 
+function clearActivation(){
+  _lastCode = null;
+  document.getElementById('staffSaveBtn').disabled = true;
+}
+
 function parseRequest(){
+  clearActivation();
   delete window._req;
   try{
     const raw = document.getElementById('reqInput').value;
@@ -174,6 +181,7 @@ function parseRequest(){
 }
 
 async function generate(){
+  clearActivation();
   try{
     if(!window._req || !window._req.hw) throw new Error('Read a valid request first (step 1).');
     const keyStr = document.getElementById('key').value.trim();
@@ -213,6 +221,7 @@ async function generate(){
     const sig = await ed25519Sign(keyStr, payloadB64);
     const code = 'DAI-ACT-v2.'+payloadB64+'.'+bytesToB64url(sig);
     _lastCode = code;
+    document.getElementById('staffSaveBtn').disabled = false;
     { const dbtn = document.getElementById('downloadFileBtn'); if(dbtn) dbtn.disabled = false; }
     { const ebtn = document.getElementById('emailCodeBtn'); if(ebtn) ebtn.disabled = false; }
 
@@ -258,6 +267,20 @@ let _lastActivationName = '';
 function activationName(app){
   const fp = (window._req && window._req.fp) || 'unknown';
   return app + ' · ' + fp.slice(0,12) + ' · ' + new Date().toISOString().slice(0,16).replace('T',' ');
+}
+
+function saveToCloud(){
+  try {
+    const {data} = activationRecord();
+    const entry = data.activations[0];
+    const record = {app: data.app, fp: data.fingerprint, name: entry.name, code: entry.code};
+    const cloud = "https://script.google.com/macros/s/AKfycbwCw_kXz6yPJje-2H7QVPYPyvL0lc7NARCQEUv2nBcjOyp2bMUHQtVLwJ1-URbcY9uC/exec" + '?action=staff#' + encodeURIComponent(JSON.stringify(record));
+    const link = document.createElement('a');
+    link.href = cloud;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.click();
+  } catch(e) { document.getElementById('deliveryStatus').textContent = e.message; }
 }
 
 function activationRecord(){
